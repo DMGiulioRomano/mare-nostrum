@@ -1146,7 +1146,7 @@ def test_in_secondi_ogni_breakpoint_vale_quanto_per_il_motore(tmp_path):
 
 @node
 @engine
-def test_in_secondi_un_type_points_toccato_si_scrive_in_secondi_tp(tmp_path):
+def test_in_secondi_un_type_points_toccato_si_scrive_in_secondi(tmp_path):
     """Toccato resta `{type: cubic}`, coi tempi in secondi, e l'engine vale su
     ogni breakpoint quanto il laboratorio mostra. `grain.duration`, non
     toccato, resta com'era."""
