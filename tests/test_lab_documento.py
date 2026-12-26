@@ -1041,6 +1041,49 @@ console.log(JSON.stringify(labDoc()));
     assert punti[0.4] == punti[0.6] == 2 and 0.5 not in punti
 
 
+# I punti `{t, v}` (con `type` facoltativo) sono un'altra scrittura della lista:
+# l'`EnvelopeBuilder` dell'engine li normalizza in `[t, v, type]`. Fino alla
+# #4 fermavano `carica` a meta'; `curva` li legge come la lista, e il gesto e'
+# lo stesso: non toccati restano come sono scritti, toccati si riscrivono nella
+# lista del laboratorio — per l'engine lo stesso inviluppo.
+PUNTI_DICT = [{"t": 0, "v": -6, "type": "step"}, {"t": 0.5, "v": 3}, {"t": 1, "v": 0}]
+
+
+@node
+@engine
+def test_i_punti_t_v_si_leggono_come_li_legge_il_motore(tmp_path):
+    Envelope = _motore(tmp_path)
+    st = dict(_stream("stream2"), volume=PUNTI_DICT)
+    got = _lab(tmp_path, _apri(st) + """
+const vista = {bps: bps.map(b => [b.t, b.vals['volume'], tipoDi(b, 'volume')]),
+               intatto: labDoc()};
+""" + _tocca(0, "pitch.ratio", 0.75) + """
+vista.altro = labDoc();
+""" + _tocca(0, "volume", -9) + """
+vista.toccato = labDoc();
+console.log(JSON.stringify(vista));
+""")
+    env = Envelope(PUNTI_DICT)
+    ts = [t for t, _v, _tipo in got["bps"]]
+    assert 0.5 in ts and 1 in ts                  # i suoi tempi sono breakpoint
+    for t, v, tipo in got["bps"]:
+        assert _vicini(v, env.evaluate(t)), t
+        atteso = _tipo_motore(env, t)
+        if atteso:
+            assert tipo == atteso, t
+    assert got["intatto"]["streams"][0] == st
+    # Un altro parametro toccato: i punti `{t, v}` restano come sono scritti.
+    assert got["altro"]["streams"][0]["volume"] == PUNTI_DICT
+    # Toccati, la lista del laboratorio: per l'engine lo stesso inviluppo, a
+    # meno del primo punto, che e' quello toccato.
+    vol = got["toccato"]["streams"][0]["volume"]
+    assert isinstance(vol, list) and vol[0] == [0, -9, "step"]
+    nuovo = Envelope(vol)
+    for i in range(1, 101):
+        t = 0.5 + 0.5 * i / 100
+        assert _vicini(nuovo.evaluate(t), env.evaluate(t)), t
+
+
 # --- #9 sopra #3 e #4: uno stream aperto coi tempi in secondi -----------------
 # Senza `time_mode: normalized` l'engine legge i tempi in secondi. Il
 # laboratorio li porta a frazioni per leggerli (`tempiFrazione`) e li riscrive
@@ -1051,6 +1094,20 @@ DUR_S = 100.0
 
 
 def _in_secondi(st):
+    """stream2 com'e' scritto senza `time_mode`: gli inviluppi in secondi.
+
+    Anche `grain.read_direction`, che il laboratorio non conosce: l'engine
+    legge i suoi tempi con lo stesso `time_mode`.
+    """
+    st = json.loads(json.dumps(st))
+    st.pop("time_mode", None)
+    st["duration"] = DUR_S
+    for k in ("duration", "read_direction"):
+        st["grain"][k] = [[round(p[0] * DUR_S, 6)] + p[1:] for p in st["grain"][k]]
+    return st
+
+
+def _in_secondi_tp(st):
     """stream4 com'e' scritto senza `time_mode`: gli inviluppi in secondi."""
     st = json.loads(json.dumps(st))
     st.pop("time_mode", None)
@@ -1068,7 +1125,7 @@ def _in_secondi(st):
 
 @node
 def test_in_secondi_aperto_e_risalvato_e_lo_stesso_stream(tmp_path):
-    st = _in_secondi(_stream("stream4"))
+    st = _in_secondi_tp(_stream("stream4"))
     got = _lab(tmp_path, _apri(st) + "console.log(JSON.stringify({ts: bps.map(b => b.t), "
                                      "doc: labDoc()}));\n")
     assert got["doc"]["streams"][0] == st
@@ -1079,7 +1136,7 @@ def test_in_secondi_aperto_e_risalvato_e_lo_stesso_stream(tmp_path):
 @engine
 def test_in_secondi_ogni_breakpoint_vale_quanto_per_il_motore(tmp_path):
     Envelope = _motore(tmp_path)
-    st = _in_secondi(_stream("stream4"))
+    st = _in_secondi_tp(_stream("stream4"))
     got = _lab(tmp_path, _apri(st) + "console.log(JSON.stringify(bps));\n")
     for path in ("fill_factor", "grain.duration"):
         env = Envelope(_leggi(st, path))
@@ -1094,7 +1151,7 @@ def test_in_secondi_un_type_points_toccato_si_scrive_in_secondi(tmp_path):
     ogni breakpoint quanto il laboratorio mostra. `grain.duration`, non
     toccato, resta com'era."""
     Envelope = _motore(tmp_path)
-    st = _in_secondi(_stream("stream4"))
+    st = _in_secondi_tp(_stream("stream4"))
     got = _lab(tmp_path, _apri(st) + """
 const i = bps.findIndex(b => Math.abs(b.t - 0.1631) < 1e-9);
 bpLoad(i); document.getElementById('P:fill_factor').value = '0.9'; bpSave();
@@ -1108,6 +1165,76 @@ console.log(JSON.stringify({doc: labDoc(), bps}));
     for b in got["bps"]:
         assert _vicini(env.evaluate(b["t"] * DUR_S), b["vals"]["fill_factor"]), b["t"]
     assert out["grain"]["duration"] == st["grain"]["duration"]
+    assert "time_mode" not in out
+
+
+# I punti `{t, v}` e la `curve` della finestra scritta `{type, points}` (la
+# scrive PGE-ui appena il tipo globale di quella curva non e' lineare) sono
+# forme che la pagina legge dalla #4, e in secondi i loro tempi vanno portati
+# a frazioni come quelli di ogni altro punto. `scalaTempi` scendeva solo nei
+# punti `[t, v]` e `tempiFrazione` solo in una `curve` lista: aperti, i loro
+# secondi si leggevano come frazioni — breakpoint a t = 50 su una linea che va
+# da 0 a 1 — e, toccato il parametro, il salvataggio li moltiplicava di nuovo
+# per la durata.
+
+def _in_secondi_dict(st):
+    """stream2 in secondi (`_in_secondi`), col `volume` in punti `{t, v}` e la
+    finestra a stati con la `curve` in forma `{type, points}`. Le due finestre
+    sono fra le tacche di 001-41, cosi' il menu le tiene."""
+    st = _in_secondi(st)
+    st["volume"] = [dict(p, t=round(p["t"] * DUR_S, 6)) for p in PUNTI_DICT]
+    st["grain"]["envelope"] = {"states": [[0, "bartlett"], [1, "gaussian"]],
+                               "curve": {"type": "cubic",
+                                         "points": [[0, 0], [25, 0.3], [100, 1]]}}
+    return st
+
+
+@node
+@engine
+def test_in_secondi_i_punti_t_v_e_la_curve_a_dict_si_aprono_in_frazioni(tmp_path):
+    """I loro tempi sono breakpoint della linea, fra 0 e 1, e su ognuno il
+    laboratorio vale quanto l'engine all'istante in secondi; non toccati
+    restano come sono scritti."""
+    Envelope = _motore(tmp_path)
+    st = _in_secondi_dict(_stream("stream2"))
+    got = _lab(tmp_path, _apri(st) + "console.log(JSON.stringify({bps, doc: labDoc()}));\n")
+    ts = [b["t"] for b in got["bps"]]
+    assert all(0 <= t <= 1 for t in ts), ts
+    assert 0.25 in ts and 0.5 in ts and 1 in ts
+    vol = Envelope(st["volume"])
+    curve = Envelope(st["grain"]["envelope"]["curve"])
+    stati = st["grain"]["envelope"]["states"]
+    for b in got["bps"]:
+        s = b["t"] * DUR_S
+        assert _vicini(b["vals"]["volume"], vol.evaluate(s)), b["t"]
+        tipo = _tipo_motore(vol, s)
+        if tipo:
+            assert b["ints"]["volume"] == tipo, b["t"]
+        # La finestra del breakpoint e' lo stato piu' vicino al valore della
+        # curve (`envA`): quello che conta qui e' l'istante in cui la si legge.
+        attesa = min(stati, key=lambda x: abs(x[0] - curve.evaluate(s)))[1]
+        assert b["vals"]["grain.envelope"] == attesa, b["t"]
+    assert got["doc"]["streams"][0] == st
+
+
+@node
+@engine
+def test_in_secondi_i_punti_t_v_toccati_si_scrivono_in_secondi(tmp_path):
+    """Toccato il `volume`, la lista del laboratorio coi tempi in secondi,
+    fino alla durata e non oltre, e su ogni breakpoint l'engine vale quanto il
+    laboratorio mostra. La finestra, non toccata, resta com'era."""
+    Envelope = _motore(tmp_path)
+    st = _in_secondi_dict(_stream("stream2"))
+    got = _lab(tmp_path, _apri(st) + _tocca(0, "volume", -9)
+               + "console.log(JSON.stringify({bps, doc: labDoc()}));\n")
+    out = got["doc"]["streams"][0]
+    vol = out["volume"]
+    assert isinstance(vol, list) and vol[0] == [0, -9, "step"]
+    assert all(0 <= p[0] <= DUR_S for p in vol) and vol[-1][0] == DUR_S
+    env = Envelope(vol)
+    for b in got["bps"]:
+        assert _vicini(env.evaluate(b["t"] * DUR_S), b["vals"]["volume"]), b["t"]
+    assert out["grain"]["envelope"] == st["grain"]["envelope"]
     assert "time_mode" not in out
 
 

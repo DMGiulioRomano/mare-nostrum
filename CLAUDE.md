@@ -698,8 +698,9 @@ resta com'e' scritto, e un inviluppo non toccato esce nei suoi secondi di
 prima. Cosi' gli inviluppi che lo stream ha gia' restano nella loro
 convenzione: forzare `time_mode: normalized` sarebbe stato piu' semplice, ma
 li avrebbe riletti in frazioni. Vale per tutto cio' che sta sui breakpoint:
-numerici, voci, loop, la `curve` di `grain.envelope`, la progressione, e i
-punti di un `{type, points}` (#4). Prima la pagina contava sul
+numerici, voci, loop, la `curve` di `grain.envelope` (lista o `{type,
+points}`), la progressione, i punti di un `{type, points}` (#4) e quelli
+scritti `{t, v}` (#22). Prima la pagina contava sul
 `time_mode: normalized` del `base:`, che oggi tutti gli studi dichiarano: su
 uno studio senza, una rampa di 30 s si schiacciava nel primo secondo, e il
 render non diceva niente (#9). Riportato da
