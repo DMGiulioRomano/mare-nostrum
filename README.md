@@ -181,6 +181,7 @@ segnalata come orfana.
 - `studies/<id>/` — input versionati: `study.yml`, `states.yml`, `composition.yml`.
 - `generated/<id>/` — output rigenerabile (git-ignorato).
 - `samples/` — corpus audio (file git-ignorati, solo manifest versionato).
+  `make samples` ci mette i symlink al corpus, senza toccare i file veri.
 - `engine/` — submodule del motore (pin su commit). L'`.envrc` lo dichiara a
   PGE-ui (`PGE_ENGINE_ROOT`): `pge-ui` lanciato dal repo gira sullo stesso
   motore di `make brano`.
