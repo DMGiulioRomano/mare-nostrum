@@ -61,6 +61,14 @@ configs/
 ```
 
 `make brano` lo rende in `generated/brano/` (`BRANO_YML`, in `make/render.mk`).
+Un altro documento si indica con `BRANO=<nome>` (`configs/<nome>.yml`) o
+`BRANO_YML=<percorso>`. Due regole della #26, tutte e due perche' la cache del
+motore non risponda `clean` su audio vecchio: l'audio prende il nome del
+**documento**, non di `BRANO`, e la cache e' **una per formato**
+(`generated/brano/cache/aif`, `cache/wav`, `cache/flac`), che il manifest del
+motore non conosce. Verificato in `tests/test_make_lavoro.py` (comandi, in un
+repo finto) e `tests/e2e/test_brano_e2e.py` (render veri).
+
 Le decisioni, prese nella #8:
 
 - **Il master e' uno solo, ed e' in `configs/`.** Prima i `mare-nostrum.yml`
@@ -190,7 +198,10 @@ I sample sono `samples/` per tutti e due: PGE-ui adotta la cartella che trova,
 `refs/` per prima e poi `samples/`, e manda al motore quella come
 `--samples-dir`, come fa `make brano`. Un `refs/` nella radice, anche vuoto
 (un bridge di prima della PGE-ui#165 lo creava da se'), scavalcherebbe
-`samples/`: va tolto. Gli alberi d'uscita invece sono ancora due: PGE-ui scrive
+`samples/`: va tolto. `make samples` riempie `samples/` di symlink al corpus,
+ma un file vero con lo stesso nome lo lascia e lo dice (li' dentro git non lo
+salverebbe), e i link rotti li toglie solo in `samples/`, non nelle
+sottocartelle (#26). Gli alberi d'uscita invece sono ancora due: PGE-ui scrive
 in `output/` e `cache/` nella radice (git li ignora), `make brano` in
 `generated/brano/`, e nessuno dei due riusa la cache dell'altro. Sceglierne uno
 solo e' il passo dopo, non ancora deciso.
